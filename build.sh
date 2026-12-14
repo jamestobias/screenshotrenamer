@@ -18,7 +18,21 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources"
 
-swiftc -O "$SRC" -o "$APP/Contents/MacOS/$BIN" -framework Cocoa -framework Vision
+swiftc -O "$SRC" -o "$APP/Contents/MacOS/$BIN" -framework Cocoa -framework Vision -framework ServiceManagement
+
+# App icon: drop a 1024x1024 AppIcon.png next to this script and it's turned into
+# AppIcon.icns automatically. Without it the app just uses the generic icon.
+if [ -f AppIcon.png ]; then
+  echo "🎨 Building app icon from AppIcon.png ..."
+  ICONSET="$(mktemp -d)/AppIcon.iconset"
+  mkdir -p "$ICONSET"
+  for s in 16 32 128 256 512; do
+    sips -s format png -z $s $s AppIcon.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+    sips -s format png -z $((s*2)) $((s*2)) AppIcon.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+  rm -rf "$(dirname "$ICONSET")"
+fi
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -32,6 +46,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>ScreenshotRenamer</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHumanReadableCopyright</key><string>Built locally</string>
@@ -43,5 +58,6 @@ echo "✅ Built $APP"
 echo ""
 echo "Next steps:"
 echo "  • Launch it now:   open \"$APP\""
-echo "  • Move it to your Applications folder if you like."
-echo "  • To auto-start at login: System Settings → General → Login Items → + → pick ScreenshotRenamer.app"
+echo "  • Install/replace (use ditto, not mv):"
+echo "      killall ScreenshotRenamer 2>/dev/null; ditto \"$APP\" /Applications/$APP && open /Applications/$APP"
+echo "  • It turns on Start at Login by itself the first time it runs (toggle it in the menu-bar menu)."

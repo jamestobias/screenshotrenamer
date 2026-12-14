@@ -35,7 +35,8 @@ and it's replaced. If nothing readable is found, the box simply stays empty.
   to be.
 - A live **size estimate** shows the resulting file size (and % of the original) and
   updates as you change any option — so you can dial in "small but still sharp" by eye.
-- **Discard** (⌘⌫) — bin a mis-grab straight to the Trash (recoverable) without saving.
+- **Cancel** (red button, ⌘⌫) — not the shot you wanted? Bins it straight to the Trash
+  (recoverable) without saving.
 - **Move to Trash after 5 min** — on by default, for quick throwaways. The saved file is
   only trashed if it's still sitting untouched where it was saved; move or rename it and
   it's kept. If the app quits before the timer fires, the file is left alone.
@@ -102,7 +103,7 @@ open ScreenshotRenamer.app
 A camera-viewfinder icon appears in your menu bar. That's it — take a screenshot and the rename
 window will appear.
 
-### 4. (Optional) Start it automatically at login
+### 4. Install it (starts at login automatically)
 
 - Copy it to your **Applications** folder. Use `ditto`, not `mv` — `mv` fails with
   "Directory not empty" when an older copy is already there:
@@ -113,8 +114,12 @@ window will appear.
   open /Applications/ScreenshotRenamer.app
   ```
 
-- Go to **System Settings → General → Login Items**.
-- Click **+** under "Open at Login" and add **ScreenshotRenamer**.
+- The first time it runs, it adds itself to your Login Items (macOS 13+). Turn that
+  on or off any time with **Start at Login** in the menu-bar menu. On macOS 11–12, add it
+  by hand in **System Settings → General → Login Items**.
+
+**Custom app icon:** put a 1024×1024 `AppIcon.png` in the repo root and re-run
+`./build.sh`; it's converted to the app icon automatically.
 
 ---
 
@@ -124,7 +129,7 @@ window will appear.
   format, quality, and size, then drops it on your Desktop.
 - **Keep original** (or press Esc): saves the untouched original PNG to the Desktop with
   macOS's default name — so a screenshot is never lost. Closing the window does the same.
-- **Discard** (⌘⌫): moves the screenshot to the Trash without saving.
+- **Cancel** (⌘⌫): moves the screenshot to the Trash without saving.
 - Illegal filename characters (`/`, `:`) are converted to `-` automatically, and the
   right extension (`.png` / `.jpg`) is added for you. Name collisions get ` 2`, ` 3`, etc.
 
@@ -137,6 +142,7 @@ white so it never comes out with a black background.
 ### Menu bar options
 
 - **Open Inbox Folder** — see the staging folder.
+- **Start at Login** — toggle launching at login (macOS 13+).
 - **Restore Default Screenshot Folder** — points screenshots back at the Desktop.
 - **Quit** — stops the app.
 

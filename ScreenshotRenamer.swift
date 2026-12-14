@@ -1,5 +1,6 @@
 import Cocoa
 import Vision
+import ServiceManagement
 
 // MARK: - Types
 
@@ -281,14 +282,20 @@ final class RenameController: NSObject, NSWindowDelegate {
         content.addSubview(saveButton)
 
         let skipButton = NSButton(title: "Keep original", target: nil, action: nil)
-        skipButton.frame = NSRect(x: 150, y: 18, width: 140, height: 32)
+        skipButton.frame = NSRect(x: 160, y: 18, width: 130, height: 32)
         skipButton.bezelStyle = .rounded
         skipButton.keyEquivalent = "\u{1b}" // Esc
         content.addSubview(skipButton)
 
-        let discardButton = NSButton(title: "Discard", target: nil, action: nil)
-        discardButton.frame = NSRect(x: 20, y: 18, width: 110, height: 32)
+        // Cancel = "not the shot I wanted": bins it to the Trash without saving.
+        let discardButton = NSButton(title: "Cancel", target: nil, action: nil)
+        discardButton.frame = NSRect(x: 20, y: 18, width: 130, height: 32)
         discardButton.bezelStyle = .rounded
+        discardButton.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        discardButton.bezelColor = .systemRed
+        discardButton.contentTintColor = .white
+        if #available(macOS 11.0, *) { discardButton.hasDestructiveAction = true }
+        discardButton.toolTip = "Not the shot you wanted? Moves it to the Trash without saving (⌘⌫)."
         discardButton.keyEquivalent = "\u{8}"                 // Delete/Backspace…
         discardButton.keyEquivalentModifierMask = .command    // …with ⌘ = move to Trash
         content.addSubview(discardButton)
@@ -467,6 +474,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // If another copy is already running (e.g. launched twice at login), bow out
+        // so we don't get two rename windows per screenshot.
+        if let bid = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: bid)
+               .contains(where: { $0.processIdentifier != getpid() }) {
+            NSApp.terminate(nil)
+            return
+        }
+        enableLoginItemOnFirstRun()
         try? fm.createDirectory(at: inboxURL, withIntermediateDirectories: true, attributes: nil)
         setupMenu()
         setScreenshotLocation(inboxURL.path)
@@ -492,6 +508,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Open Inbox Folder", action: #selector(openInbox), keyEquivalent: "")
         menu.addItem(withTitle: "Restore Default Screenshot Folder", action: #selector(restoreDefault), keyEquivalent: "")
         menu.addItem(.separator())
+        if #available(macOS 13.0, *) {
+            let login = NSMenuItem(title: "Start at Login", action: #selector(toggleLoginItem), keyEquivalent: "")
+            login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+            menu.addItem(login)
+            self.loginMenuItem = login
+            menu.addItem(.separator())
+        }
         menu.addItem(withTitle: "Quit", action: #selector(quitApp), keyEquivalent: "q")
         for mi in menu.items { if mi.action != nil { mi.target = self } }
         item.menu = menu
@@ -510,6 +533,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func quitApp() { NSApp.terminate(nil) }
+
+    // Start at login (macOS 13+, via SMAppService). Turned on automatically the first
+    // time the app runs; after that the menu toggle is the source of truth.
+
+    private var loginMenuItem: NSMenuItem?
+    private let loginSetupKey = "didSetUpLoginItem"
+
+    private func enableLoginItemOnFirstRun() {
+        guard #available(macOS 13.0, *) else { return }
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: loginSetupKey) else { return }
+        d.set(true, forKey: loginSetupKey)
+        if SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
+    }
+
+    @objc private func toggleLoginItem() {
+        guard #available(macOS 13.0, *) else { return }
+        let svc = SMAppService.mainApp
+        do {
+            if svc.status == .enabled { try svc.unregister() } else { try svc.register() }
+        } catch {
+            let a = NSAlert()
+            a.messageText = "Couldn't change Start at Login"
+            a.informativeText = "\(error.localizedDescription)\n\nYou can also add it in System Settings → General → Login Items."
+            a.runModal()
+        }
+        if svc.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+        loginMenuItem?.state = svc.status == .enabled ? .on : .off
+    }
 
     // Screenshot location
 
