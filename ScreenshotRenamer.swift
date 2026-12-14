@@ -15,7 +15,18 @@ struct SaveOptions {
     var format: OutFormat
     var quality: CGFloat      // 0.0 ... 1.0 (JPEG only)
     var maxWidth: Int?        // nil = keep full size
+    var autoTrash: Bool       // move the saved file to Trash after a delay
 }
+
+// What the user chose in the rename window.
+enum FinishAction {
+    case save(SaveOptions)
+    case keepOriginal(autoTrash: Bool)
+    case discard
+}
+
+// How long before an auto-trash screenshot is moved to the Trash.
+let autoTrashDelaySeconds: TimeInterval = 5 * 60
 
 // MARK: - Helpers
 
@@ -152,24 +163,21 @@ final class RenameController: NSObject, NSWindowDelegate {
     private let qualityValue: NSTextField
     private let qualityLabel: NSTextField
     private let resizePopup: NSPopUpButton
+    private let autoTrashCheckbox: NSButton
     private let estimateLabel: NSTextField
 
     private let sourceCG: CGImage?
     private let originalBytes: Int
     private var estimateWork: DispatchWorkItem?
 
-    private let onSave: (SaveOptions) -> Void
-    private let onSkip: () -> Void
+    private let onFinish: (FinishAction) -> Void
     private var decided = false
 
     // Resize popup index -> max width (nil = original)
     private let widthOptions: [Int?] = [nil, 2560, 1920, 1280]
 
-    init(url: URL,
-         onSave: @escaping (SaveOptions) -> Void,
-         onSkip: @escaping () -> Void) {
-        self.onSave = onSave
-        self.onSkip = onSkip
+    init(url: URL, onFinish: @escaping (FinishAction) -> Void) {
+        self.onFinish = onFinish
         self.sourceCG = loadCGImage(url)
         self.originalBytes = fileSize(url) ?? 0
 
@@ -208,7 +216,7 @@ final class RenameController: NSObject, NSWindowDelegate {
 
         let seg = NSSegmentedControl(labels: ["PNG", "JPEG"], trackingMode: .selectOne, target: nil, action: nil)
         seg.frame = NSRect(x: 86, y: 196, width: 170, height: 26)
-        seg.selectedSegment = 0
+        seg.selectedSegment = 1   // default: JPEG
         content.addSubview(seg)
         self.formatControl = seg
 
@@ -246,9 +254,17 @@ final class RenameController: NSObject, NSWindowDelegate {
             "Max width 1920 px (recommended for web)",
             "Max width 1280 px"
         ])
-        popup.selectItem(at: 0)
+        popup.selectItem(at: 3)   // default: Max width 1280 px
         content.addSubview(popup)
         self.resizePopup = popup
+
+        // Auto-trash checkbox (on by default — most screenshots are throwaways)
+        let autoTrash = NSButton(checkboxWithTitle: "Move to Trash after 5 min (for quick throwaways)", target: nil, action: nil)
+        autoTrash.frame = NSRect(x: 20, y: 60, width: 420, height: 20)
+        autoTrash.font = NSFont.systemFont(ofSize: 12)
+        autoTrash.state = .on
+        content.addSubview(autoTrash)
+        self.autoTrashCheckbox = autoTrash
 
         // Estimate
         let est = NSTextField(labelWithString: "")
@@ -267,8 +283,15 @@ final class RenameController: NSObject, NSWindowDelegate {
         let skipButton = NSButton(title: "Keep original", target: nil, action: nil)
         skipButton.frame = NSRect(x: 150, y: 18, width: 140, height: 32)
         skipButton.bezelStyle = .rounded
-        skipButton.keyEquivalent = "\u{1b}"
+        skipButton.keyEquivalent = "\u{1b}" // Esc
         content.addSubview(skipButton)
+
+        let discardButton = NSButton(title: "Discard", target: nil, action: nil)
+        discardButton.frame = NSRect(x: 20, y: 18, width: 110, height: 32)
+        discardButton.bezelStyle = .rounded
+        discardButton.keyEquivalent = "\u{8}"                 // Delete/Backspace…
+        discardButton.keyEquivalentModifierMask = .command    // …with ⌘ = move to Trash
+        content.addSubview(discardButton)
 
         // Window
         let win = NSWindow(contentRect: content.frame,
@@ -279,16 +302,20 @@ final class RenameController: NSObject, NSWindowDelegate {
         win.title = "Rename Screenshot"
         win.isReleasedWhenClosed = false
         win.level = .floating
+        // Always show on the Space the user is currently looking at (and over
+        // full-screen apps), so multi-desktop users actually see the prompt.
+        win.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         win.center()
         self.window = win
 
         super.init()
 
-        saveButton.target = self;  saveButton.action = #selector(saveTapped)
-        skipButton.target = self;  skipButton.action = #selector(skipTapped)
-        seg.target = self;         seg.action = #selector(optionChanged)
-        slider.target = self;      slider.action = #selector(optionChanged)
-        popup.target = self;       popup.action = #selector(optionChanged)
+        saveButton.target = self;    saveButton.action = #selector(saveTapped)
+        skipButton.target = self;    skipButton.action = #selector(skipTapped)
+        discardButton.target = self; discardButton.action = #selector(discardTapped)
+        seg.target = self;           seg.action = #selector(optionChanged)
+        slider.target = self;        slider.action = #selector(optionChanged)
+        popup.target = self;         popup.action = #selector(optionChanged)
         win.delegate = self
 
         updateQualityEnabled()
@@ -320,12 +347,14 @@ final class RenameController: NSObject, NSWindowDelegate {
         }
     }
 
+    private var autoTrashOn: Bool { autoTrashCheckbox.state == .on }
+
     private func currentOptions() -> SaveOptions {
         let fmt: OutFormat = formatControl.selectedSegment == 1 ? .jpeg : .png
         let q = CGFloat(qualitySlider.doubleValue / 100.0)
         let mw = widthOptions[min(max(resizePopup.indexOfSelectedItem, 0), widthOptions.count - 1)]
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return SaveOptions(name: name, format: fmt, quality: q, maxWidth: mw)
+        return SaveOptions(name: name, format: fmt, quality: q, maxWidth: mw, autoTrash: autoTrashOn)
     }
 
     private func updateQualityEnabled() {
@@ -386,7 +415,7 @@ final class RenameController: NSObject, NSWindowDelegate {
         estimateWork?.cancel()
         let opt = currentOptions()
         window.orderOut(nil)
-        onSave(opt)
+        onFinish(.save(opt))
     }
 
     @objc private func skipTapped() {
@@ -394,14 +423,23 @@ final class RenameController: NSObject, NSWindowDelegate {
         decided = true
         estimateWork?.cancel()
         window.orderOut(nil)
-        onSkip()
+        onFinish(.keepOriginal(autoTrash: autoTrashOn))
+    }
+
+    @objc private func discardTapped() {
+        guard !decided else { return }
+        decided = true
+        estimateWork?.cancel()
+        window.orderOut(nil)
+        onFinish(.discard)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if !decided {
             decided = true
             estimateWork?.cancel()
-            onSkip()
+            // Closing the window is the safe choice: keep the original, never discard.
+            onFinish(.keepOriginal(autoTrash: autoTrashOn))
         }
         return true
     }
@@ -553,8 +591,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let url = queue.removeFirst()
         let c = RenameController(
             url: url,
-            onSave: { [weak self] opt in self?.finish(url: url, options: opt) },
-            onSkip: { [weak self] in self?.finish(url: url, options: nil) })
+            onFinish: { [weak self] action in self?.finish(url: url, action: action) })
         self.controller = c
         NSApp.activate(ignoringOtherApps: true)
         c.show()
@@ -584,7 +621,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return stem
     }
 
-    private func finish(url: URL, options: SaveOptions?) {
+    // Move a file to the user's Trash (recoverable). Falls back to removal only if that fails.
+    private func moveToTrash(_ url: URL) {
+        do { try fm.trashItem(at: url, resultingItemURL: nil) }
+        catch { try? fm.removeItem(at: url) }
+    }
+
+    // After a delay, move the saved file to the Trash — but only if it's still sitting
+    // exactly where we saved it (if the user moved or renamed it, it's spared).
+    private func scheduleAutoTrash(_ dest: URL) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + autoTrashDelaySeconds) { [weak self] in
+            guard let self = self else { return }
+            guard self.fm.fileExists(atPath: dest.path) else { return }
+            try? self.fm.trashItem(at: dest, resultingItemURL: nil)
+        }
+    }
+
+    private func finish(url: URL, action: FinishAction) {
         defer {
             controller = nil
             presenting = false
@@ -592,37 +645,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.presentNext() }
         }
 
-        // Skip: keep the original PNG, original name.
-        guard let options = options else {
+        switch action {
+        case .discard:
+            // Bin the mis-grab without saving. Goes to the Trash so it's recoverable.
+            moveToTrash(url)
+
+        case .keepOriginal(let autoTrash):
             let stem = url.deletingPathExtension().lastPathComponent
             let dest = uniqueDesktopURL(stem: stem.isEmpty ? "Screenshot" : stem, ext: "png")
             moveOrCopy(from: url, to: dest)
-            return
-        }
+            if autoTrash { scheduleAutoTrash(dest) }
 
-        let stem = cleanStem(options.name, fallbackFrom: url)
-        let dest = uniqueDesktopURL(stem: stem, ext: options.format.ext)
+        case .save(let options):
+            let stem = cleanStem(options.name, fallbackFrom: url)
+            let dest = uniqueDesktopURL(stem: stem, ext: options.format.ext)
+            var savedTo: URL?
 
-        // Re-encode with the chosen format / quality / size, unless it's a plain
-        // full-size PNG (then just move the original — no re-encode needed).
-        let isPlainPNG = options.format == .png && options.maxWidth == nil
-        if isPlainPNG {
-            moveOrCopy(from: url, to: dest)
-            return
-        }
-
-        if let cg = loadCGImage(url), let data = renderImage(cg, options) {
-            do {
-                try data.write(to: dest)
-                try? fm.removeItem(at: url)
-            } catch {
-                // If writing the encoded file fails, fall back to the original.
+            // Re-encode with the chosen format / quality / size, unless it's a plain
+            // full-size PNG (then just move the original — no re-encode needed).
+            let isPlainPNG = options.format == .png && options.maxWidth == nil
+            if isPlainPNG {
+                moveOrCopy(from: url, to: dest)
+                savedTo = dest
+            } else if let cg = loadCGImage(url), let data = renderImage(cg, options) {
+                do {
+                    try data.write(to: dest)
+                    try? fm.removeItem(at: url)
+                    savedTo = dest
+                } catch {
+                    // If writing the encoded file fails, fall back to the original.
+                    let fallback = uniqueDesktopURL(stem: stem, ext: "png")
+                    moveOrCopy(from: url, to: fallback)
+                    savedTo = fallback
+                }
+            } else {
                 let fallback = uniqueDesktopURL(stem: stem, ext: "png")
                 moveOrCopy(from: url, to: fallback)
+                savedTo = fallback
             }
-        } else {
-            let fallback = uniqueDesktopURL(stem: stem, ext: "png")
-            moveOrCopy(from: url, to: fallback)
+
+            if options.autoTrash, let saved = savedTo { scheduleAutoTrash(saved) }
         }
     }
 

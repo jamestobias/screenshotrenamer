@@ -27,14 +27,21 @@ and it's replaced. If nothing readable is found, the box simply stays empty.
 
 **Save options (new):**
 
-- **Format** — keep it a **PNG** (lossless, larger) or convert to **JPEG** (much smaller).
+- **Format** — **JPEG** (default, much smaller) or **PNG** (lossless, larger).
 - **Quality** — for JPEG, a slider from 30–100%. 80% is a great "web" default: big size
   drop, hard to tell apart from the original.
-- **Resize** — optionally shrink to a max width (2560 / 1920 / 1280 px) for web use.
-  1920 px is the recommended web size. Full-resolution Retina screenshots are often
-  2× bigger than they need to be.
+- **Resize** — optionally shrink to a max width (2560 / 1920 / 1280 px). **1280 px is
+  the default.** Full-resolution Retina screenshots are often 2× bigger than they need
+  to be.
 - A live **size estimate** shows the resulting file size (and % of the original) and
   updates as you change any option — so you can dial in "small but still sharp" by eye.
+- **Discard** (⌘⌫) — bin a mis-grab straight to the Trash (recoverable) without saving.
+- **Move to Trash after 5 min** — on by default, for quick throwaways. The saved file is
+  only trashed if it's still sitting untouched where it was saved; move or rename it and
+  it's kept. If the app quits before the timer fires, the file is left alone.
+
+The rename window always opens on the Space you're currently using (and over
+full-screen apps), so it works across multiple desktops and monitors.
 
 ---
 
@@ -47,7 +54,7 @@ save" tool works:
 - It quietly redirects your screenshots to a hidden staging folder
   (`~/Library/Application Support/ScreenshotRenamer/Inbox`) instead of the Desktop.
 - It watches that folder. The instant a screenshot lands, the rename window pops up.
-- When you hit **Save**, it moves the renamed `.png` to your **Desktop**.
+- When you hit **Save**, it moves the renamed file to your **Desktop**.
 
 Net effect: nothing ever appears on your Desktop until *after* you've named it.
 
@@ -68,14 +75,20 @@ Xcode app — only the Command Line Tools.)
 
 ### 2. Build the app
 
-In Terminal, `cd` into this folder and run:
+Clone the repo, then build from its root:
+
+```bash
+git clone https://github.com/jamestobias/screenshotrenamer.git
+cd screenshotrenamer
+```
 
 ```bash
 chmod +x build.sh
 ./build.sh
 ```
 
-This produces `ScreenshotRenamer.app` right next to the script.
+This produces `ScreenshotRenamer.app` right next to the script. (`chmod +x` is needed
+if the exec bit got lost, e.g. after editing on GitHub's web UI.)
 
 > Because you're compiling it yourself locally, macOS Gatekeeper won't block it —
 > no "unidentified developer" warning, no need to right-click → Open.
@@ -86,12 +99,20 @@ This produces `ScreenshotRenamer.app` right next to the script.
 open ScreenshotRenamer.app
 ```
 
-A 📸 icon appears in your menu bar. That's it — take a screenshot and the rename
+A camera-viewfinder icon appears in your menu bar. That's it — take a screenshot and the rename
 window will appear.
 
 ### 4. (Optional) Start it automatically at login
 
-- Move `ScreenshotRenamer.app` to your **Applications** folder.
+- Copy it to your **Applications** folder. Use `ditto`, not `mv` — `mv` fails with
+  "Directory not empty" when an older copy is already there:
+
+  ```bash
+  killall ScreenshotRenamer 2>/dev/null
+  ditto ScreenshotRenamer.app /Applications/ScreenshotRenamer.app
+  open /Applications/ScreenshotRenamer.app
+  ```
+
 - Go to **System Settings → General → Login Items**.
 - Click **+** under "Open at Login" and add **ScreenshotRenamer**.
 
@@ -102,7 +123,8 @@ window will appear.
 - **Save to Desktop** (or press Return): renames + re-encodes the file with your chosen
   format, quality, and size, then drops it on your Desktop.
 - **Keep original** (or press Esc): saves the untouched original PNG to the Desktop with
-  macOS's default name — so a screenshot is never lost.
+  macOS's default name — so a screenshot is never lost. Closing the window does the same.
+- **Discard** (⌘⌫): moves the screenshot to the Trash without saving.
 - Illegal filename characters (`/`, `:`) are converted to `-` automatically, and the
   right extension (`.png` / `.jpg`) is added for you. Name collisions get ` 2`, ` 3`, etc.
 
@@ -112,7 +134,7 @@ want zero artifacts — there, use **Resize** to cut the size instead of switchi
 When saving JPEG, any transparency (e.g. window-shadow screenshots) is flattened onto
 white so it never comes out with a black background.
 
-### Menu bar (📸) options
+### Menu bar options
 
 - **Open Inbox Folder** — see the staging folder.
 - **Restore Default Screenshot Folder** — points screenshots back at the Desktop.
@@ -122,8 +144,8 @@ white so it never comes out with a black background.
 
 ## Turning it off / uninstalling
 
-1. Click the 📸 menu → **Restore Default Screenshot Folder** (or run the command below).
-2. Click the 📸 menu → **Quit**.
+1. Click the menu-bar icon → **Restore Default Screenshot Folder** (or run the command below).
+2. Click the menu-bar icon → **Quit**.
 3. Remove it from Login Items if you added it there.
 4. Delete `ScreenshotRenamer.app`.
 
@@ -146,8 +168,9 @@ the standard macOS privacy prompt and only appears once.
 
 ## Troubleshooting
 
-- **The window doesn't appear when I screenshot.** Check the 📸 icon is in the
-  menu bar. Confirm screenshots are being redirected: `defaults read
+- **The window doesn't appear when I screenshot.** Check the app is running (the
+  menu-bar icon may be hidden by a menu-bar manager like Bartender — the app still
+  works). Your screenshots are safe in the Inbox folder until you deal with them. Confirm screenshots are being redirected: `defaults read
   com.apple.screencapture location` should print the Inbox path. If it doesn't,
   quit and relaunch the app.
 - **Screen recordings (.mov) aren't caught.** By design — it only handles `.png`
@@ -159,10 +182,10 @@ the standard macOS privacy prompt and only appears once.
 
 ## Want a different flavor?
 
-This is a single Swift file (~560 lines), easy to tweak. Ideas for forks / PRs:
+This is a single Swift file (~700 lines), easy to tweak. Ideas for forks / PRs:
 
 - A full Xcode project instead of the build script.
-- A "Discard" (move to Trash) button.
+- A configurable auto-trash delay, or remembering the last-used options.
 - A dropdown of your recent names, or a fixed save folder other than the Desktop.
 - AI-generated descriptive titles for screenshots with little or no text (would require
   an external vision API + key — the current auto-naming is on-device OCR only).
