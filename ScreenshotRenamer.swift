@@ -293,7 +293,10 @@ final class RenameController: NSObject, NSWindowDelegate {
         discardButton.bezelStyle = .rounded
         discardButton.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         discardButton.bezelColor = .systemRed
-        discardButton.contentTintColor = .white
+        discardButton.attributedTitle = NSAttributedString(string: "Cancel", attributes: [
+            .foregroundColor: NSColor.white,
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+        ])
         if #available(macOS 11.0, *) { discardButton.hasDestructiveAction = true }
         discardButton.toolTip = "Not the shot you wanted? Moves it to the Trash without saving (⌘⌫)."
         discardButton.keyEquivalent = "\u{8}"                 // Delete/Backspace…
@@ -620,13 +623,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Wait until the file stops growing (screenshot fully written)
     private func waitUntilStable(_ url: URL, attempts: Int = 0, completion: @escaping () -> Void) {
         let first = fileSize(url)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self = self else { return }
             guard self.fm.fileExists(atPath: url.path) else { return }
             let second = fileSize(url)
             if let a = first, let b = second, a == b, a > 0 {
                 completion()
-            } else if attempts < 60 {
+            } else if attempts < 150 {
                 self.waitUntilStable(url, attempts: attempts + 1, completion: completion)
             }
         }
