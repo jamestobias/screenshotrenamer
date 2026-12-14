@@ -528,6 +528,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func restoreDefault() {
         runProcess("/usr/bin/defaults", ["delete", "com.apple.screencapture", "location"])
+        // Bring back the floating thumbnail we turned off (see setScreenshotLocation).
+        runProcess("/usr/bin/defaults", ["delete", "com.apple.screencapture", "show-thumbnail"])
         runProcess("/usr/bin/killall", ["SystemUIServer"])
         let a = NSAlert()
         a.messageText = "Screenshots restored to the Desktop"
@@ -570,6 +572,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setScreenshotLocation(_ path: String) {
         runProcess("/usr/bin/defaults", ["write", "com.apple.screencapture", "location", path])
+        // While the floating thumbnail is showing, macOS holds the file back for ~5 s, so
+        // the rename window couldn't appear until then. Turning it off makes it instant.
+        runProcess("/usr/bin/defaults", ["write", "com.apple.screencapture", "show-thumbnail", "-bool", "false"])
         runProcess("/usr/bin/killall", ["SystemUIServer"])
     }
 

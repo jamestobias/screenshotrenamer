@@ -59,6 +59,10 @@ save" tool works:
 
 Net effect: nothing ever appears on your Desktop until *after* you've named it.
 
+It also turns off macOS's floating screenshot thumbnail. While that thumbnail is on
+screen, macOS waits about 5 seconds before saving the file, which would delay the rename
+window. **Restore Default Screenshot Folder** turns the thumbnail back on.
+
 ---
 
 ## Setup (about 2 minutes, one-time)
